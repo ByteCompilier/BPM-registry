@@ -2,15 +2,16 @@ name: Validate Package PR
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  pull-requests: write
   contents: read
+  pull-requests: write
 
 jobs:
   check-package:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -18,156 +19,197 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check for deleted files
+      - name: Validate package changes
+        env:
+          PR_AUTHOR: \${{ github.event.pull_request.user.login || github.actor }}
+        shell: bash
         run: |
-          DELETED_FILES=$(git diff --name-only --diff-filter=D origin/main...HEAD)
-          PR_AUTHOR="${{ github.event.pull_request.user.login }}"
+          set -Eeuo pipefail
+          git fetch origin main
 
-          if [ -n "$DELETED_FILES" ]; then
-            for DEL_FILE in $DELETED_FILES; do
-              if [[ "$PR_AUTHOR" != "bytecompilier" && "$PR_AUTHOR" != "gufau9089-tech" ]]; then
-                echo "::error::User '$PR_AUTHOR' is NOT allowed to DELETE file '$DEL_FILE'!"
-                exit 1
-              else
-                echo "Owner deleted file: '$DEL_FILE'"
+          is_maintainer() {
+            case "\${1,,}" in
+              bytecompilier|gufau9089-tech|guff-hacker) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          read_base_author() {
+            local file="$1"
+            git show "origin/main:$file" 2>/dev/null |
+              awk -F= '$1 == "author" { sub(/^[^=]*=/, ""); gsub(/\r/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit }'
+          }
+
+          mapfile -d '' -t DELETED_FILES < <(git diff --name-only -z --diff-filter=D origin/main...HEAD)
+          for file in "\${DELETED_FILES[@]}"; do
+            if is_maintainer "$PR_AUTHOR"; then
+              echo "Maintainer deletion allowed: $file"
+              continue
+            fi
+            if [[ "$file" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+              base_author="$(read_base_author "$file")"
+              if [[ -n "$base_author" && "\${base_author,,}" == "\${PR_AUTHOR,,}" ]]; then
+                echo "Package owner deletion allowed: $file"
+                continue
               fi
-            done
-          fi
+            fi
+            echo "::error::User '$PR_AUTHOR' is not allowed to delete '$file'."
+            exit 1
+          done
 
-      - name: Validate added or modified package files
-        run: |
-          FILES=$(git diff --name-only --diff-filter=AM origin/main...HEAD)
-          PR_AUTHOR="${{ github.event.pull_request.user.login }}"
-
-          if [ -z "$FILES" ]; then
-            echo "No package files added or modified."
+          mapfile -d '' -t CHANGED_FILES < <(git diff --name-only -z --diff-filter=AM origin/main...HEAD)
+          if (("\${#CHANGED_FILES[@]}" == 0)); then
+            echo "No added or modified files."
             exit 0
           fi
 
-          for FILE in $FILES; do
-            if [[ "$FILE" == "README.md" || "$FILE" == "index.html" || "$FILE" == "SECURITY.md" || "$FILE" == "CONTRIBUTING.md" || "$FILE" == .github/* || "$FILE" == "LICENSE" ]]; then
-              continue
-            fi
+          for file in "\${CHANGED_FILES[@]}"; do
+            case "$file" in
+              README.md|index.html|SECURITY.md|CONTRIBUTING.md|CODE_OF_CONDUCT.md|LICENSE|.editorconfig|.github/*)
+                if ! is_maintainer "$PR_AUTHOR"; then
+                  echo "::error::Only maintainers may modify registry infrastructure file '$file'."
+                  exit 1
+                fi
+                continue
+                ;;
+            esac
 
-            echo "=== Checking package: '$FILE' ==="
-
-            if [[ ! "$FILE" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-              echo "::error::Invalid package name '$FILE'. Only [a-zA-Z0-9_-] allowed."
+            if [[ ! "$file" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+              echo "::error::Invalid package filename '$file'."
               exit 1
             fi
 
-            if git ls-tree -r origin/main --name-only | grep -qx "$FILE"; then
-              if [[ "$PR_AUTHOR" != "bytecompilier" && "$PR_AUTHOR" != "gufau9089-tech" ]]; then
-                echo "::error::User '$PR_AUTHOR' is NOT allowed to modify existing package '$FILE'!"
+            base_author=""
+            if git cat-file -e "origin/main:$file" 2>/dev/null; then
+              base_author="$(read_base_author "$file")"
+              if [[ -z "$base_author" ]]; then
+                echo "::error::Cannot determine the current owner of package '$file'."
+                exit 1
+              fi
+              if [[ "\${base_author,,}" != "\${PR_AUTHOR,,}" ]] && ! is_maintainer "$PR_AUTHOR"; then
+                echo "::error::User '$PR_AUTHOR' does not own package '$file' (owner: '$base_author')."
                 exit 1
               fi
             fi
 
-            for KEY in url version author description; do
-              if ! grep -q "^${KEY}=" "$FILE"; then
-                echo "::error::Missing required field '${KEY}=' in '$FILE'."
+            for key in url version author description; do
+              count="$(grep -c "^$key=" "$file" || true)"
+              if [[ "$count" != "1" ]]; then
+                echo "::error::Package '$file' must contain exactly one '$key=' field."
                 exit 1
               fi
             done
 
-            URL=$(grep '^url=' "$FILE" | head -n 1 | cut -d'=' -f2- | tr -d '\r')
-            VERSION=$(grep '^version=' "$FILE" | head -n 1 | cut -d'=' -f2- | tr -d '\r')
-            AUTHOR=$(grep '^author=' "$FILE" | head -n 1 | cut -d'=' -f2- | tr -d '\r')
-            DESC=$(grep '^description=' "$FILE" | head -n 1 | cut -d'=' -f2- | tr -d '\r')
+            URL="$(sed -n 's/^url=//p' "$file" | head -n 1 | tr -d '\r')"
+            VERSION="$(sed -n 's/^version=//p' "$file" | head -n 1 | tr -d '\r')"
+            AUTHOR="$(sed -n 's/^author=//p' "$file" | head -n 1 | tr -d '\r')"
+            DESC="$(sed -n 's/^description=//p' "$file" | head -n 1 | tr -d '\r')"
 
-            if [ -z "$URL" ] || [ -z "$VERSION" ] || [ -z "$AUTHOR" ] || [ -z "$DESC" ]; then
-              echo "::error::Fields url, version, author, and description cannot be empty in '$FILE'."
+            if [[ -z "$URL" || -z "$VERSION" || -z "$AUTHOR" || -z "$DESC" ]]; then
+              echo "::error::Required metadata fields cannot be empty in '$file'."
+              exit 1
+            fi
+            if [[ "$URL" =~ [[:space:]] || "$AUTHOR" =~ [[:space:]] || "$VERSION" =~ [[:space:]] ]]; then
+              echo "::error::URL, author, and version must not contain whitespace."
+              exit 1
+            fi
+            if [[ ! "$URL" =~ ^https://github\.com/[^/]+/[^/]+/ ]]; then
+              echo "::error::Invalid GitHub archive URL: '$URL'."
+              exit 1
+            fi
+            if [[ "$URL" == *"/refs/heads/"* ]] || [[ "$URL" != *"/archive/refs/tags/"* && "$URL" != *"/releases/download/"* ]]; then
+              echo "::error::Use an immutable GitHub tag or release archive URL."
               exit 1
             fi
 
-            if [[ "$URL" =~ [[:space:]] ]]; then
-              echo "::error::URL in '$FILE' contains spaces. Please trim trailing spaces."
-              exit 1
-            fi
-
-            if [[ ! "$URL" =~ ^https://github\.com/ ]]; then
-              echo "::error::URL must start with https://github.com (Found: '$URL')"
-              exit 1
-            fi
-                        if [[ "$URL" == *"/refs/heads/"* ]] || [[ "$URL" != *"/refs/tags/"* && "$URL" != *"/releases/download/"* ]]; then
-              echo "::error::Mutable branch URLs are forbidden! Use an immutable GitHub Tag (/refs/tags/...) or Release (/releases/download/...) URL."
-              exit 1
-            fi
-
-            if [[ "$PR_AUTHOR" != "bytecompilier" && "$PR_AUTHOR" != "gufau9089-tech" ]]; then
-              if [[ "${AUTHOR,,}" != "${PR_AUTHOR,,}" ]]; then
-                echo "::error::Field 'author=$AUTHOR' must match your GitHub username '$PR_AUTHOR'!"
+            if [[ -n "$base_author" ]]; then
+              if [[ "\${AUTHOR,,}" != "\${base_author,,}" ]]; then
+                echo "::error::The owner of existing package '$file' cannot be changed by a package update."
                 exit 1
               fi
-            fi
-
-            if [[ "${URL,,}" != "https://github.com{AUTHOR,,}/"* ]]; then
-              echo "::error::Repository URL '$URL' must belong to author '$AUTHOR' (https://github.comAUTHOR/...)."
+            elif ! is_maintainer "$PR_AUTHOR" && [[ "\${AUTHOR,,}" != "\${PR_AUTHOR,,}" ]]; then
+              echo "::error::New package author '$AUTHOR' must match PR author '$PR_AUTHOR'."
               exit 1
             fi
 
-            rm -rf /tmp/test_pkg.zip /tmp/raw_zip /tmp/unpacked
-            HTTP_CODE=$(curl -sL --max-filesize 52428800 -o /tmp/test_pkg.zip -w "%{http_code}" "$URL")
-            if [ "$HTTP_CODE" -ne 200 ]; then
-              echo "::error::Failed to download archive (HTTP $HTTP_CODE or file > 50MB): $URL"
+            if [[ "\${URL,,}" != "https://github.com/\${AUTHOR,,}/"* ]]; then
+              echo "::error::Archive URL must belong to package author '$AUTHOR'."
               exit 1
             fi
 
-            if ! file /tmp/test_pkg.zip | grep -qi "Zip archive"; then
-              echo "::error::Downloaded file is not a valid ZIP archive."
+            archive="$(mktemp)"
+            extract_dir="$(mktemp -d)"
+            trap 'rm -f "$archive"; rm -rf "$extract_dir"' EXIT
+            if ! curl --fail --location --silent --show-error --max-filesize 52428800 "$URL" -o "$archive"; then
+              echo "::error::Could not download archive (maximum 50 MiB): $URL"
               exit 1
             fi
 
-            mkdir -p /tmp/raw_zip /tmp/unpacked
-            if ! unzip -q /tmp/test_pkg.zip -d /tmp/raw_zip; then
-              echo "::error::unzip failed to extract archive."
-              exit 1
-            fi
+            python3 - "$archive" "$extract_dir" <<'PY'
+          import pathlib, stat, sys, zipfile
 
-            TOP_DIRS=$(find /tmp/raw_zip -mindepth 1 -maxdepth 1 -type d)
-            if [ -z "$TOP_DIRS" ]; then
-              echo "::error::Archive must contain a top-level folder (standard GitHub ZIP structure) so --strip-components=1 works on Windows."
-              exit 1
-            fi
-
-            cp -r /tmp/raw_zip/*/* /tmp/unpacked/ 2>/dev/null || true
-
-            if [ -z "$(ls -A /tmp/unpacked)" ]; then
-              echo "::error::Archive extracted empty directory! Make sure your library files are inside the repository folder."
-              exit 1
-            fi
-
-            BAD_FILES=$(find /tmp/unpacked -type f ! \( -iname "*.bytec" -o -iname "*.md" -o -iname "*.txt" -o -iname "LICENSE*" \))
-            if [ -n "$BAD_FILES" ]; then
-              echo "::error::Forbidden file types found! Only .bytec, .md, .txt, and LICENSE files are allowed. Found: $BAD_FILES"
-              exit 1
-            fi
-
-            rm -rf /tmp/test_pkg.zip /tmp/raw_zip /tmp/unpacked
-            echo "SUCCESS: '$FILE' (v$VERSION by $AUTHOR) passed all security checks!"
+          archive, destination = sys.argv[1], pathlib.Path(sys.argv[2])
+          try:
+              with zipfile.ZipFile(archive) as zf:
+                  infos = zf.infolist()
+                  if not infos or len(infos) > 5000:
+                      raise ValueError("archive is empty or contains more than 5000 entries")
+                  if sum(i.file_size for i in infos) > 100 * 1024 * 1024:
+                      raise ValueError("uncompressed archive exceeds 100 MiB")
+                  roots = set()
+                  files = []
+                  for info in infos:
+                      name = info.filename.replace("\\", "/")
+                      path = pathlib.PurePosixPath(name)
+                      if path.is_absolute() or ".." in path.parts:
+                          raise ValueError(f"unsafe archive path: {name}")
+                      if not path.parts:
+                          continue
+                      roots.add(path.parts[0])
+                      mode = info.external_attr >> 16
+                      kind = stat.S_IFMT(mode)
+                      if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
+                          raise ValueError(f"links or special files are forbidden: {name}")
+                      if not info.is_dir():
+                          files.append(info)
+                          leaf = path.name.lower()
+                          if not (leaf.endswith((".bytec", ".md", ".txt")) or leaf == "license" or leaf.startswith("license.")):
+                              raise ValueError(f"forbidden file type: {name}")
+                  if len(roots) != 1:
+                      raise ValueError("archive must contain exactly one top-level repository directory")
+                  if not files:
+                      raise ValueError("archive contains no files")
+                  zf.extractall(destination)
+          except (zipfile.BadZipFile, OSError, ValueError) as exc:
+              print(f"::error::Invalid package archive: {exc}", file=sys.stderr)
+              sys.exit(1)
+          PY
+            rm -f "$archive"
+            rm -rf "$extract_dir"
+            trap - EXIT
+            echo "Validated package '$file' (v$VERSION by $AUTHOR)."
           done
 
       - name: Comment success on PR
-        if: success()
+        if: success() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
-            github.rest.issues.createComment({
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: '✅ **Automated Security Check Passed!**\n\nAll metadata fields, repository ownership, and archive contents verified. Waiting for maintainer review.'
+              body: 'Package validation passed. Metadata, ownership, archive structure, and allowed file types were checked. Awaiting maintainer review.'
             })
 
       - name: Comment failure on PR
-        if: failure()
+        if: failure() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
-            github.rest.issues.createComment({
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: '❌ **Automated Security Check Failed!**\n\nPlease check the **Details** log in the `check-package` job above and review our [Contributing Guide](CONTRIBUTING.md) to fix the issue.'
+              body: 'Package validation failed. Check the check-package job log and the Contributing Guide.'
             })
-
