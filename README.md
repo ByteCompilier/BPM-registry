@@ -25,7 +25,7 @@ Official package registry and web catalog for the **ByteC Package Manager (`bpm`
 <!-- COMMUNITY_START -->
 | Package | Version | Author | Description |
 | :--- | :--- | :--- | :--- |
-| `stacklib` | `0.1.0` | [@guff-hacker](https://github.comguff-hacker) | Stack library for ByteC! |
+| `stacklib` | `0.1.0` | [@guff-hacker](https://github.comguff-hacker) | Stack library for ByteC users! |
 <!-- COMMUNITY_END -->
 
 ---
