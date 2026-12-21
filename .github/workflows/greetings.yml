@@ -3,6 +3,7 @@ name: Welcome First-Time Contributors
 on:
   pull_request_target:
     types: [opened, synchronize]
+  workflow_dispatch:
 
 permissions:
   issues: write
