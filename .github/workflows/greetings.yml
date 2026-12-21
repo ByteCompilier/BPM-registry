@@ -2,7 +2,7 @@ name: Welcome First-Time Contributors
 
 on:
   pull_request_target:
-    types: [opened]
+    types: [opened, synchronize]
 
 permissions:
   issues: write
