@@ -17,7 +17,20 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const author = context.payload.pull_request.user.login;
+            const pullRequest = context.payload.pull_request;
+
+            // Manual workflow_dispatch runs do not contain a pull_request payload.
+            if (!pullRequest) {
+              core.info('Manual run: no pull request event was supplied; skipping the welcome comment.');
+              return;
+            }
+
+            const author = pullRequest.user?.login;
+            if (!author) {
+              core.setFailed('The pull request event does not contain an author login.');
+              return;
+            }
+
             const pullRequests = await github.paginate(github.rest.pulls.list, {
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -25,14 +38,14 @@ jobs:
               per_page: 100
             });
             const hasPreviousPullRequest = pullRequests.some(pr =>
-              pr.number !== context.issue.number &&
+              pr.number !== pullRequest.number &&
               pr.user?.login?.toLowerCase() === author.toLowerCase()
             );
             if (!hasPreviousPullRequest) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: context.issue.number,
+                issue_number: pullRequest.number,
                 body: '🎉 **Welcome to the BPM Registry!**\n\nThank you for your first contribution to the ByteC ecosystem. The package validation workflow will check your submission, and a maintainer will review it before merging.'
               });
             }
