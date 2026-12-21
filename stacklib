@@ -1,1 +1,4 @@
 url=https://github.com/ByteCompilier/stacklib/archive/refs/tags/0.1.0.zip
+version=0.1.0
+author=ByteCompilier
+description=Stack library for ByteC!
