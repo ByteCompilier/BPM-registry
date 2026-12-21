@@ -21,14 +21,14 @@ jobs:
 
       - name: Validate package changes
         env:
-          PR_AUTHOR: \${{ github.event.pull_request.user.login || github.actor }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login || github.actor }}
         shell: bash
         run: |
           set -Eeuo pipefail
           git fetch origin main
 
           is_maintainer() {
-            case "\${1,,}" in
+            case "${1,,}" in
               bytecompilier|gufau9089-tech|guff-hacker) return 0 ;;
               *) return 1 ;;
             esac
@@ -41,14 +41,14 @@ jobs:
           }
 
           mapfile -d '' -t DELETED_FILES < <(git diff --name-only -z --diff-filter=D origin/main...HEAD)
-          for file in "\${DELETED_FILES[@]}"; do
+          for file in "${DELETED_FILES[@]}"; do
             if is_maintainer "$PR_AUTHOR"; then
               echo "Maintainer deletion allowed: $file"
               continue
             fi
             if [[ "$file" =~ ^[a-zA-Z0-9_-]+$ ]]; then
               base_author="$(read_base_author "$file")"
-              if [[ -n "$base_author" && "\${base_author,,}" == "\${PR_AUTHOR,,}" ]]; then
+              if [[ -n "$base_author" && "${base_author,,}" == "${PR_AUTHOR,,}" ]]; then
                 echo "Package owner deletion allowed: $file"
                 continue
               fi
@@ -58,12 +58,12 @@ jobs:
           done
 
           mapfile -d '' -t CHANGED_FILES < <(git diff --name-only -z --diff-filter=AM origin/main...HEAD)
-          if (("\${#CHANGED_FILES[@]}" == 0)); then
+          if (("${#CHANGED_FILES[@]}" == 0)); then
             echo "No added or modified files."
             exit 0
           fi
 
-          for file in "\${CHANGED_FILES[@]}"; do
+          for file in "${CHANGED_FILES[@]}"; do
             case "$file" in
               README.md|index.html|SECURITY.md|CONTRIBUTING.md|CODE_OF_CONDUCT.md|LICENSE|.editorconfig|.github/*)
                 if ! is_maintainer "$PR_AUTHOR"; then
@@ -86,7 +86,7 @@ jobs:
                 echo "::error::Cannot determine the current owner of package '$file'."
                 exit 1
               fi
-              if [[ "\${base_author,,}" != "\${PR_AUTHOR,,}" ]] && ! is_maintainer "$PR_AUTHOR"; then
+              if [[ "${base_author,,}" != "${PR_AUTHOR,,}" ]] && ! is_maintainer "$PR_AUTHOR"; then
                 echo "::error::User '$PR_AUTHOR' does not own package '$file' (owner: '$base_author')."
                 exit 1
               fi
@@ -123,16 +123,16 @@ jobs:
             fi
 
             if [[ -n "$base_author" ]]; then
-              if [[ "\${AUTHOR,,}" != "\${base_author,,}" ]]; then
+              if [[ "${AUTHOR,,}" != "${base_author,,}" ]]; then
                 echo "::error::The owner of existing package '$file' cannot be changed by a package update."
                 exit 1
               fi
-            elif ! is_maintainer "$PR_AUTHOR" && [[ "\${AUTHOR,,}" != "\${PR_AUTHOR,,}" ]]; then
+            elif ! is_maintainer "$PR_AUTHOR" && [[ "${AUTHOR,,}" != "${PR_AUTHOR,,}" ]]; then
               echo "::error::New package author '$AUTHOR' must match PR author '$PR_AUTHOR'."
               exit 1
             fi
 
-            if [[ "\${URL,,}" != "https://github.com/\${AUTHOR,,}/"* ]]; then
+            if [[ "${URL,,}" != "https://github.com/${AUTHOR,,}/"* ]]; then
               echo "::error::Archive URL must belong to package author '$AUTHOR'."
               exit 1
             fi
