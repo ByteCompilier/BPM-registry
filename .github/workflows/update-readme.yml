@@ -25,7 +25,7 @@ jobs:
 
           NL, LT, GT = chr(10), chr(60), chr(62)
           GH_BASE = "https://github.com"
-          GH_API = "https://github.com"
+          GH_API = "https://api.github.com/repos/"
 
           def tag(n, a="", b=""):
               s = f" {a}" if a else ""
