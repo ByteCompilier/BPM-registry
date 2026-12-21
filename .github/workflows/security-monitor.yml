@@ -84,6 +84,8 @@ jobs:
                           if not parts[0]:
                               continue
                           roots.add(parts[0])
+                          if len(parts) == 1 and not item.is_dir():
+                              raise ValueError(f"top-level entry must be a directory: {name}")
                           mode = item.external_attr >> 16
                           kind = stat.S_IFMT(mode)
                           if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
@@ -91,7 +93,7 @@ jobs:
                           if not item.is_dir():
                               files.append(name)
                               leaf = parts[-1].lower()
-                              if not (leaf.endswith(allowed_suffixes) or leaf == "license" or leaf.startswith("license.")):
+                              if not (leaf.endswith(allowed_suffixes) or leaf == "license" or leaf in {"license.md", "license.txt", "license.rst", "license.html"}):
                                   raise ValueError(f"forbidden file type: {name}")
                       if len(roots) != 1:
                           raise ValueError("archive must contain exactly one top-level directory")
