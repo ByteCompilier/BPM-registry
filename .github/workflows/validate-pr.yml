@@ -190,27 +190,3 @@ jobs:
             trap - EXIT
             echo "Validated package '$file' (v$VERSION by $AUTHOR)."
           done
-
-      - name: Comment success on PR
-        if: success() && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            await github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: 'Package validation passed. Metadata, ownership, archive structure, and allowed file types were checked. Awaiting maintainer review.'
-            })
-
-      - name: Comment failure on PR
-        if: failure() && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            await github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: 'Package validation failed. Check the check-package job log and the Contributing Guide.'
-            })
