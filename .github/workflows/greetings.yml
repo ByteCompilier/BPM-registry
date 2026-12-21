@@ -6,17 +6,32 @@ on:
 
 permissions:
   issues: write
-  pull-requests: write
+  pull-requests: read
 
 jobs:
   welcome:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/first-interaction@v1
+      - name: Welcome first-time PR authors
+        uses: actions/github-script@v7
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          pr-message: |
-            🎉 **Welcome to the BPM Registry!**
-
-            Thank you for submitting your first library to the **ByteC** ecosystem!
-            Our automated security bot is currently verifying your package metadata and archive. Once the check turns green (✅), a maintainer will review and merge your request.
+          script: |
+            const author = context.payload.pull_request.user.login;
+            const pullRequests = await github.paginate(github.rest.pulls.list, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'all',
+              per_page: 100
+            });
+            const hasPreviousPullRequest = pullRequests.some(pr =>
+              pr.number !== context.issue.number &&
+              pr.user?.login?.toLowerCase() === author.toLowerCase()
+            );
+            if (!hasPreviousPullRequest) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: '🎉 **Welcome to the BPM Registry!**\n\nThank you for your first contribution to the ByteC ecosystem. The package validation workflow will check your submission, and a maintainer will review it before merging.'
+              });
+            }
