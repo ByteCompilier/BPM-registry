@@ -165,6 +165,8 @@ jobs:
                       if not path.parts:
                           continue
                       roots.add(path.parts[0])
+                      if len(path.parts) == 1 and not info.is_dir():
+                          raise ValueError(f"top-level entry must be a directory: {name}")
                       mode = info.external_attr >> 16
                       kind = stat.S_IFMT(mode)
                       if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
@@ -172,7 +174,7 @@ jobs:
                       if not info.is_dir():
                           files.append(info)
                           leaf = path.name.lower()
-                          if not (leaf.endswith((".bytec", ".md", ".txt")) or leaf == "license" or leaf.startswith("license.")):
+                          if not (leaf.endswith((".bytec", ".md", ".txt")) or leaf == "license" or leaf in {"license.md", "license.txt", "license.rst", "license.html"}):
                               raise ValueError(f"forbidden file type: {name}")
                   if len(roots) != 1:
                       raise ValueError("archive must contain exactly one top-level repository directory")
