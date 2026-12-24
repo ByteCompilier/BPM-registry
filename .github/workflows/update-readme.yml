@@ -50,7 +50,7 @@ jobs:
                   return []
 
           ignore = {'README.md', 'LICENSE', '.gitignore', 'index.html', 'SECURITY.md', 'CONTRIBUTING.md', '.editorconfig', 'CODE_OF_CONDUCT.md'}
-          official = {'bytecompilier', 'gufau9089-tech'}
+          official = {'bytecompilier', 'guff-hacker'}
           off_rows, com_rows, off_cards, com_cards = [], [], [], []
 
           for name in sorted(os.listdir('.')):
@@ -75,7 +75,7 @@ jobs:
                       off_rows.append(f"| `{name}` | `{ver}` | 🛡️ Official | {desc.replace('|', '\\|')} |")
                       badge, cat = tag("span", 'class="badge official"', "Official"), 'official'
                   else:
-                      com_rows.append(f"| `{name}` | `{ver}` | [@{author}]({GH_BASE}{author}) | {desc.replace('|', '\\|')} |")
+                      com_rows.append(f"| `{name}` | `{ver}` | [@{author}]({GH_BASE}/{author}) | {desc.replace('|', '\\|')} |")
                       badge, cat = tag("span", 'class="badge"', f"@{html.escape(author)}"), 'community'
 
                   args = ",".join(json.dumps(value, ensure_ascii=True) for value in (name, ver, author, desc))
