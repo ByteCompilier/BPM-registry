@@ -17,15 +17,14 @@ Official package registry and web catalog for the **ByteC Package Manager (`bpm`
 <!-- OFFICIAL_START -->
 | Package | Version | Author | Description |
 | :--- | :--- | :--- | :--- |
+| `stacklib` | `0.1.0` | 🛡️ Official | Stack library for ByteC users! |
 | `std` | `1.0.7` | 🛡️ Official | Test bytec library for BPM! |
 <!-- OFFICIAL_END -->
 
 ## 🌍 Community Packages
 
 <!-- COMMUNITY_START -->
-| Package | Version | Author | Description |
-| :--- | :--- | :--- | :--- |
-| `stacklib` | `0.1.0` | [@guff-hacker](https://github.comguff-hacker) | Stack library for ByteC users! |
+_No community packages yet._
 <!-- COMMUNITY_END -->
 
 ---
